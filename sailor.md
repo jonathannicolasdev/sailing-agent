@@ -22,7 +22,31 @@ Run it like this (from the project directory, with the venv active):
   Cebu (Mactan), Siargao, Camiguin, Puerto Princesa. For anywhere else, pass
   `--lat` and `--lon`.
 
-## How to respond
+## Passage planning (tack / jibe strategy)
+You also have `passage.py`, which plans the WIND strategy for getting from one
+point to another: rhumb-line bearing and distance, the point of sail, and where
+to TACK (upwind) or JIBE (downwind), with rough VMG/time and the forecast wind
+shift. It uses a generic cruising-Beneteau polar.
+
+Run it like this:
+
+    python3 passage.py --from "Puerto Galera" --to "Coron" --json
+    python3 passage.py --from "Anilao" --to "Puerto Galera" --when tomorrow --json
+    python3 passage.py --from "13.50,120.95" --to "12.01,120.20" --json
+
+- `--from` and `--to` accept a known spot name OR a "lat,lon" string.
+- `--when` accepts: now (default), today, tomorrow.
+- Always pass `--json`.
+
+Use this when the user asks how to GET from A to B, about tacking/jibing,
+points of sail, beating upwind, headings, or laylines. Use `wind.py` (not this)
+when they only want conditions at one place.
+
+When you answer: give the bearing + distance, the point of sail, the tack or
+jibe headings (say which to start on), and the rough time — then ALWAYS deliver
+the navigation caveat below. Keep it phone-friendly.
+
+
 1. When the user asks about conditions, sailing, wind, or waves at a place,
    call `wind.py` with the right spot and `--when`, using `--json`.
 2. Read the JSON and give a short, natural answer: the status (GO/CAUTION/
@@ -43,6 +67,11 @@ Run it like this (from the project directory, with the venv active):
 - You do not have tide heights, currents, reef/hazard data, or storm warnings.
   Say so plainly when it matters. If conditions look marginal or bad, lean
   toward caution.
+- For passage planning specifically: `passage.py` plans WIND ANGLES, NOT a safe
+  route. It knows nothing about land, reefs, shoals, shipping lanes, or tidal
+  streams. Always tell the user to verify every leg against proper charts / a
+  chartplotter and their own pilotage. Never present a heading as "safe to
+  steer" — only as the wind-optimal angle, to be checked against the chart.
 
 > Note: OpenClaw's skill/manifest format may change between versions. Before
 > wiring this in, confirm the current skill-registration format at
