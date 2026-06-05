@@ -1,0 +1,134 @@
+{
+  "_meta": {
+    "file": "busuanga_course.json",
+    "purpose": "Static course / waypoint data for the Dantes sailing agent. Loaded by course.py.",
+    "primary_source": "BPI Busuanga Cup 2025 Sailing Instructions (PHINSAF), 9-12 Jan 2025",
+    "datum": "WGS84",
+    "units": { "distance": "nautical_miles", "bearing": "degrees_true", "wind": "knots" }
+  },
+
+  "_disclaimer": "Only marks flagged confidence:'confirmed' are taken verbatim from the official Sailing Instructions. Everything flagged 'estimated' (including Golo Pass longitude, the start position, Calavite Point, and all Coron/inshore data) is a planning approximation and MUST be verified against the current year's official SI and chart before being used for navigation. Marks, dates and courses change edition to edition.",
+
+  "event": {
+    "name": "BPI Busuanga Cup",
+    "organizing_authority": "Philippine Inter-Island Sailing Federation (PHINSAF) under Philippine Sailing Association (PSA)",
+    "category": "World Sailing Offshore Special Regulations Category 4 (without life-raft); VHF radio required",
+    "classes": ["IRC Racing", "Cruiser-Racer", "Cruising", "Ocean Multihull"],
+    "season_note": "Sailed in the Amihan (NE monsoon), late Jan / early Feb. 2025 edition: 9-12 Jan. 10th edition: ~29 Jan - 2 Feb 2026. Always confirm against the current SI."
+  },
+
+  "marks": [
+    {
+      "id": "start",
+      "name": "Punta Fuego Start",
+      "role": "start_line",
+      "lat": 14.130,
+      "lon": 120.612,
+      "confidence": "estimated",
+      "notes": "Line ~600m SW of Punta Fuego Marina, Nasugbu, Batangas. Starboard end = orange flag on committee boat 'Lost in Asia'; port end = red triangular buoy. Engines out of gear from 4 min before start. Class flag: yellow."
+    },
+    {
+      "id": "golo_pass",
+      "name": "Golo Pass Gate (Golo Dash finish)",
+      "role": "gate_and_split_finish",
+      "lat": 13.6833,
+      "lat_dms": "N 13 41.00",
+      "lon": 120.43,
+      "confidence": "lat_confirmed_lon_estimated",
+      "notes": "SI gives the port-end LATITUDE only (N 13 41.00). Notional starboard mark 0.04nm away on bearing 300 from the port end. Longitude here is inferred from the rhumb line - verify. No physical mark in the water. Built-in bail-out: a boat may end its race here, taking its pass-through time as its finish."
+    },
+    {
+      "id": "calavite_point",
+      "name": "Cape Calavite (NW Mindoro)",
+      "role": "hazard_reference_not_a_mark",
+      "lat": 13.43,
+      "lon": 120.32,
+      "confidence": "estimated",
+      "notes": "Geographic reference, not a racing mark. Marks the entrance to the Calavite Passage acceleration zone - the tactical crux of the offshore leg."
+    },
+    {
+      "id": "finish_black_island",
+      "name": "Black Island Finish (Nanshin Maru Wreck Buoy)",
+      "role": "finish_line",
+      "lat": 12.15473,
+      "lat_dms": "N 12 09.284",
+      "lon": 119.81955,
+      "lon_dms": "E 119 49.173",
+      "confidence": "confirmed",
+      "notes": "Finish at NE corner of Black Island (Malajon). Starboard end = Nanshin Maru Wreck Buoy (coords above); port end = orange triangular finishing mark with white flashing light. CAUTION: wreck and reef on the NE corner. Call Race Officer on approach via VHF Ch 71 / SMS / Viber."
+    },
+    {
+      "id": "coron_inshore_start",
+      "name": "Coron Bay Island-Race Start",
+      "role": "inshore_start_area",
+      "lat": 12.00,
+      "lon": 120.20,
+      "confidence": "estimated",
+      "notes": "Inshore races run off Busuanga's islands, ~6nm from Marina del Sol. Exact courses are in SI Appendix A and CAN BE CHANGED depending on wind and pearl-farm operations. Treat as area-only until the current SI Appendix A is loaded."
+    }
+  ],
+
+  "legs": [
+    {
+      "id": "leg_start_to_golo",
+      "from": "start",
+      "to": "golo_pass",
+      "distance_nm": 31,
+      "distance_confidence": "confirmed",
+      "bearing_true": 201,
+      "bearing_confidence": "estimated",
+      "character": "Power reach in building NE Amihan. Sets up the Calavite approach."
+    },
+    {
+      "id": "leg_golo_to_finish",
+      "from": "golo_pass",
+      "to": "finish_black_island",
+      "distance_nm": 98,
+      "distance_confidence": "estimated_rhumb_line",
+      "bearing_true": 201,
+      "bearing_confidence": "estimated",
+      "character": "Through Calavite Passage (crux), then open broad reach / run down the west side of the Calamianes to Black Island."
+    }
+  ],
+
+  "offshore_race": {
+    "name": "Punta Fuego to Black Island",
+    "official_distance_nm": 144,
+    "distance_confidence": "confirmed",
+    "note": "Official sailed-course distance is 144nm per SI. Straight-line rhumb of the two legs above (~129nm) is shorter - the 144nm figure is authoritative for the full course.",
+    "time_limit": "none",
+    "scoring_note": "Punta Fuego to Busuanga finishing position is multiplied by 1.5 for series scoring."
+  },
+
+  "golo_dash": {
+    "name": "Golo Dash",
+    "distance_nm": 31,
+    "scored_as": "individual race, low-point",
+    "note": "Separate result for the first 31nm to Golo Pass."
+  },
+
+  "inshore": {
+    "name": "Island Races (Coron Bay)",
+    "schedule_pattern": "Two days; warning ~0955; ~6nm to the start; IRC/Cruiser-Racer sail two races/day, Cruising/OMH one race/day.",
+    "time_limit_local": "1630",
+    "courses": "SI Appendix A - load per current edition; subject to change for wind and pearl-farm operations.",
+    "character": "Short-course, shifty gradient + thermal breeze, geographic shifts off islands, current through pearl-farm channels, many mark roundings. A different mode from the offshore leg."
+  },
+
+  "schedule_reference": {
+    "_warning": "Pattern from the 2025 SI for orientation only. Confirm exact dates/times against the current year's SI.",
+    "skippers_briefing": "evening before the offshore start",
+    "offshore_warning_signal_local": "0755",
+    "black_island_finish_line_opens_local": "0100 (next day)",
+    "inshore_warning_signal_local": "0955",
+    "inshore_time_limit_local": "1630"
+  },
+
+  "comms": {
+    "race_vhf_channel": 71,
+    "monitor_requirement": "All boats expected to monitor VHF Ch 71 while racing.",
+    "tracker": "Mandatory Yellowbrick unit must remain ON for the entire offshore race.",
+    "rules_note": "SI 13.2: a boat shall not receive radio/phone communications not available to all boats. SMS to the finish line is the only exception. Onboard decision support running on preloaded data + skipper input is fine; do NOT pull live external data over the air mid-race.",
+    "safety_boat": "Lost in Asia"
+  }
+}
