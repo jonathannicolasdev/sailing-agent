@@ -24,6 +24,7 @@ import argparse
 import json
 import math
 import sys
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 
 import requests
@@ -377,6 +378,127 @@ def resolve_point(text):
     return None
 
 
+# --- Navionics/Garmin route parsing -----------------------------------------
+
+def parse_navionics_xml(filepath):
+    """Parse Navionics GPX export and extract waypoints.
+    Returns: (route_name, [(lat, lon, name), ...])
+    """
+    tree = ET.parse(filepath)
+    root = tree.getroot()
+    
+    # Handle GPX namespace (remove it for simpler parsing)
+    for elem in root.iter():
+        if '}' in elem.tag:
+            elem.tag = elem.tag.split('}', 1)[1]
+    
+    # Find route element
+    route = root.find('.//rte')
+    if route is None:
+        raise ValueError("No <rte> (route) found in GPX file")
+    
+    route_name = route.findtext('name') or "unnamed_route"
+    
+    # Extract waypoints in order
+    waypoints = []
+    for rtept in route.findall('rtept'):
+        lat = float(rtept.get('lat'))
+        lon = float(rtept.get('lon'))
+        name = rtept.findtext('name') or f"WP{len(waypoints)+1}"
+        waypoints.append((lat, lon, name))
+    
+    if len(waypoints) < 2:
+        raise ValueError(f"Need at least 2 waypoints, found {len(waypoints)}")
+    
+    return route_name, waypoints
+
+
+def build_route_plan(route_name, waypoints, when="now"):
+    """Analyze a multi-leg route. Returns dict with leg-by-leg analysis."""
+    legs = []
+    total_distance = 0.0
+    total_time = 0.0
+    depart_time = None
+    
+    for i in range(len(waypoints) - 1):
+        from_lat, from_lon, from_name = waypoints[i]
+        to_lat, to_lon, to_name = waypoints[i + 1]
+        
+        # Build single-leg passage plan
+        leg_plan = build_passage(
+            from_name, from_lat, from_lon,
+            to_name, to_lat, to_lon,
+            when if i == 0 else "now"  # Only first leg uses when param
+        )
+        
+        if i == 0:
+            depart_time = leg_plan["depart_pht"]
+        
+        # Extract key data for leg summary
+        leg_summary = {
+            "leg": i + 1,
+            "from_wp": from_name,
+            "to_wp": to_name,
+            "from_lat": round(from_lat, 6),
+            "from_lon": round(from_lon, 6),
+            "to_lat": round(to_lat, 6),
+            "to_lon": round(to_lon, 6),
+            "distance_nm": leg_plan["distance_nm"],
+            "bearing_deg": leg_plan["bearing_deg"],
+            "bearing_compass": leg_plan["bearing_compass"],
+            "wind_dir": leg_plan["wind"]["dir_deg"],
+            "wind_speed_kt": leg_plan["wind"]["speed_kt"],
+            "mode": leg_plan["plan"]["mode"],
+            "boat_speed_kt": leg_plan["estimate"]["boat_speed_kt"],
+            "vmg_kt": leg_plan["estimate"]["vmg_kt"],
+            "time_hours": leg_plan["estimate"]["time_hours"],
+            "maneuver": leg_plan["plan"].get("maneuver", "none"),
+        }
+        
+        # Add tack/jibe details if applicable
+        if leg_plan["plan"]["mode"] == "beat":
+            leg_summary["tacks_needed"] = True
+            leg_summary["starboard_heading"] = leg_plan["plan"]["headings"]["starboard"]
+            leg_summary["port_heading"] = leg_plan["plan"]["headings"]["port"]
+            leg_summary["favored_tack"] = leg_plan["plan"]["favored"]
+        elif leg_plan["plan"]["mode"] == "run":
+            leg_summary["jibes_needed"] = True
+            leg_summary["starboard_heading"] = leg_plan["plan"]["headings"]["starboard"]
+            leg_summary["port_heading"] = leg_plan["plan"]["headings"]["port"]
+            leg_summary["dead_downwind_heading"] = leg_plan["plan"]["ddw_heading"]
+            leg_summary["favored_jibe"] = leg_plan["plan"]["favored"]
+        else:  # reach
+            leg_summary["tacks_needed"] = False
+            leg_summary["jibes_needed"] = False
+            leg_summary["heading"] = leg_plan["plan"]["heading"]
+            leg_summary["reach_type"] = leg_plan["plan"]["reach"]
+        
+        legs.append(leg_summary)
+        total_distance += leg_plan["distance_nm"]
+        total_time += leg_plan["estimate"]["time_hours"] or 0
+    
+    # Calculate overall ETA
+    if depart_time and total_time > 0:
+        start_dt = datetime.strptime(depart_time, "%H:%M").replace(tzinfo=PH_TZ)
+        overall_eta = start_dt + timedelta(hours=total_time)
+        eta_str = overall_eta.strftime("%H:%M PHT")
+    else:
+        eta_str = None
+    
+    return {
+        "route_name": route_name,
+        "waypoint_count": len(waypoints),
+        "leg_count": len(legs),
+        "depart_pht": depart_time,
+        "legs": legs,
+        "total_distance_nm": round(total_distance, 1),
+        "total_time_hours": round(total_time, 1),
+        "overall_eta": eta_str,
+        "generated_pht": datetime.now(PH_TZ).strftime("%Y-%m-%d %H:%M"),
+        "disclaimer": DISCLAIMER,
+    }
+
+
 # --- CLI --------------------------------------------------------------------
 
 def main(argv=None):
@@ -386,6 +508,8 @@ def main(argv=None):
                    help="start: known spot name or 'lat,lon'")
     p.add_argument("--to", dest="to", metavar="POINT",
                    help="destination: known spot name or 'lat,lon'")
+    p.add_argument("--route", metavar="FILE",
+                   help="Navionics/Garmin GPX route file (multi-leg analysis)")
     p.add_argument("--when", choices=["now", "today", "tomorrow"], default="now",
                    help="departure window (default: now; today/tomorrow assume 08:00)")
     p.add_argument("--json", action="store_true", help="output JSON (for the agent)")
@@ -395,8 +519,24 @@ def main(argv=None):
     if args.list:
         print("Known spots: " + ", ".join(list_spots()))
         return 0
+    
+    # Multi-leg route analysis
+    if args.route:
+        try:
+            route_name, waypoints = parse_navionics_xml(args.route)
+            r = build_route_plan(route_name, waypoints, args.when)
+            print(json.dumps(r, indent=2, ensure_ascii=False))
+            return 0
+        except FileNotFoundError:
+            print(f"Route file not found: {args.route}", file=sys.stderr)
+            return 1
+        except Exception as e:
+            print(f"Error parsing route: {e}", file=sys.stderr)
+            return 1
+    
+    # Single-leg analysis (original behavior)
     if not args.frm or not args.to:
-        p.error("give both --from POINT and --to POINT")
+        p.error("give both --from POINT and --to POINT (or use --route FILE for multi-leg)")
 
     a = resolve_point(args.frm)
     b = resolve_point(args.to)
