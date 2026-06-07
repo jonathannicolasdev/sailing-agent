@@ -96,6 +96,12 @@ def _http_json(url, data=None):
     with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as r:
         return json.loads(r.read().decode("utf-8"))
 
+def _looks_like_placeholder_key(key):
+    k = key.lower()
+    return ("paste-your" in k
+            or "your_point_forecast_key" in k
+            or "your_api_key" in k)
+
 
 def uv_to_speed_dir(u, v):
     """Windy gives wind as u (eastward) / v (northward) m/s. Return (knots, deg-FROM)."""
@@ -110,6 +116,10 @@ def fetch_windy(lat, lon, target):
     if not WINDY_KEY:
         return {"ok": False, "source": "Windy/GFS",
                 "error": "WINDY_API_KEY not set in environment"}
+    if _looks_like_placeholder_key(WINDY_KEY):
+        return {"ok": False, "source": "Windy/GFS",
+                "error": ("WINDY_API_KEY looks like a placeholder. "
+                          "Set your real Point Forecast API key.")}
     try:
         body = {
             "lat": round(lat, 2), "lon": round(lon, 2),
@@ -131,7 +141,22 @@ def fetch_windy(lat, lon, target):
                 "wind_kt": speed_kt, "wind_dir": direction, "gust_kt": gust_kt,
                 "valid_utc": dt.datetime.fromtimestamp(epochs[i], dt.timezone.utc).isoformat()}
     except urllib.error.HTTPError as e:
-        return {"ok": False, "source": "Windy/GFS", "error": f"HTTP {e.code} {e.reason}"}
+        detail = ""
+        try:
+            raw = e.read().decode("utf-8", "replace").strip()
+            if raw:
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict):
+                    msg = parsed.get("message") or parsed.get("error") or raw
+                    detail = f": {msg}"
+                else:
+                    detail = f": {raw}"
+        except Exception:
+            pass
+        if "Invalid API key" in detail:
+            detail += " (use a Point Forecast API key, not a Map/Webcam key)"
+        return {"ok": False, "source": "Windy/GFS",
+                "error": f"HTTP {e.code} {e.reason}{detail}"}
     except Exception as e:
         return {"ok": False, "source": "Windy/GFS", "error": str(e)}
 
