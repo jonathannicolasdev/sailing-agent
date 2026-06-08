@@ -239,6 +239,7 @@ def window_safety(hours, start_iso, hrs):
 # --- build + format ---------------------------------------------------------
 
 def build_passage(from_name, flat, flon, to_name, tlat, tlon, when):
+    """Single-leg passage plan (fetches fresh weather)."""
     bearing = initial_bearing(flat, flon, tlat, tlon)
     distance = haversine_nm(flat, flon, tlat, tlon)
     mlat, mlon = (flat + tlat) / 2, (flon + tlon) / 2   # representative point
@@ -247,6 +248,28 @@ def build_passage(from_name, flat, flon, to_name, tlat, tlon, when):
     start = start_record(hours, when)
     twd0 = start["wind_dir"]
     tws0 = start["wind_kt"] or 0
+    return _build_passage_core(from_name, flat, flon, to_name, tlat, tlon, bearing, distance, hours, start, twd0, tws0)
+
+
+def build_passage_cached(from_name, flat, flon, to_name, tlat, tlon, when, cached_hours):
+    """Single-leg passage plan (uses cached weather to avoid rate-limiting)."""
+    bearing = initial_bearing(flat, flon, tlat, tlon)
+    distance = haversine_nm(flat, flon, tlat, tlon)
+    
+    if cached_hours is None:
+        # Fallback: fetch if cache is empty
+        hours, _daily = fetch_conditions((flat + tlat) / 2, (flon + tlon) / 2)
+    else:
+        hours = cached_hours
+    
+    start = start_record(hours, when)
+    twd0 = start["wind_dir"]
+    tws0 = start["wind_kt"] or 0
+    return _build_passage_core(from_name, flat, flon, to_name, tlat, tlon, bearing, distance, hours, start, twd0, tws0)
+
+
+def _build_passage_core(from_name, flat, flon, to_name, tlat, tlon, bearing, distance, hours, start, twd0, tws0):
+    """Core passage calculation (shared by build_passage and build_passage_cached)."""
 
     plan = plan_leg(bearing, twd0, tws0)
     plan["bearing"] = bearing
@@ -414,21 +437,37 @@ def parse_navionics_xml(filepath):
 
 
 def build_route_plan(route_name, waypoints, when="now"):
-    """Analyze a multi-leg route. Returns dict with leg-by-leg analysis."""
+    """Analyze a multi-leg route. Returns dict with leg-by-leg analysis.
+    
+    Caches weather fetch at route midpoint to avoid rate-limiting on multi-leg routes.
+    """
     legs = []
     total_distance = 0.0
     total_time = 0.0
     depart_time = None
     
+    # Calculate route midpoint for single weather fetch
+    mid_lat = sum(wp[0] for wp in waypoints) / len(waypoints)
+    mid_lon = sum(wp[1] for wp in waypoints) / len(waypoints)
+    
+    # Fetch weather ONCE for the entire route (not per-leg)
+    try:
+        hours, _daily = fetch_conditions(mid_lat, mid_lon)
+        cached_hours = hours
+    except requests.RequestException as e:
+        print(f"Warning: Could not fetch weather: {e}", file=sys.stderr)
+        cached_hours = None
+    
     for i in range(len(waypoints) - 1):
         from_lat, from_lon, from_name = waypoints[i]
         to_lat, to_lon, to_name = waypoints[i + 1]
         
-        # Build single-leg passage plan
-        leg_plan = build_passage(
+        # Build single-leg passage plan (with cached weather)
+        leg_plan = build_passage_cached(
             from_name, from_lat, from_lon,
             to_name, to_lat, to_lon,
-            when if i == 0 else "now"  # Only first leg uses when param
+            when if i == 0 else "now",
+            cached_hours  # Pass cached weather
         )
         
         if i == 0:
